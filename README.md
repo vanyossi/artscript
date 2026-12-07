@@ -42,7 +42,7 @@ At the moment it only runs perfectly on Linux, as long as the dependencies are m
 - **zip:** Get info from ORA and KRA files (width height and the likes)
 - **Krita (optional):** Handles the extraction from ORA and KRA files to PNG. (Also does PSD if gimp is not present)
 - **Inkscape (optional):** Handles mostly SVG and AI converts. If not found Imagemagick will perform SVG transforms
-- **GIMP (optional):** Handles XCF and PSD extraction to PNG. If not found Imagemagick will perform XCF transforms
+- **GIMP (optional):** Handles XCF (also compressed .xcf.gz, .xcf.bz2 and .xcf.xz) and PSD extraction to PNG. If not found Imagemagick will perform XCF transforms
 
 Detailed info: * [Installing Dependencies](https://github.com/vanyossi/artscriptk/wiki/Dependencies)
 
