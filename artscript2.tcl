@@ -363,6 +363,14 @@ proc readFileHead { file_name {n 10} } {
     return $data_read
 }
 
+# Read the first n bytes of a binary file and return the data
+proc readFileBytes { file_name n } {
+	set data [open [file normalize $file_name] {RDONLY BINARY}]
+	set data_read [read $data $n]
+	close $data
+	return $data_read
+}
+
 # Get SVG and AI Width and Height.
 # Works with plain and normal svg saved from inkscape.
 # returns string {widtxheight} or 0 if nothing found
@@ -452,11 +460,12 @@ proc listValidate { files {step 0} } {
 			}
 			# Get initial data to validate filetype
 			switch -- $filext {
-				.xcf     { binary scan [readFileHead $i 2] A14III f w h m
+				.xcf     { set fields [binary scan [readFileBytes $i 26] A14III f w h m]
+					if {$fields != 4 || ![string match "gimp xcf*" $f]} { set msg [mc "%s not a valid XCF file" $i] }
 					set colormodes [list 0 sRGB 1 Grayscale 2 Indexed]
 				 }
-				.psd     { binary scan [readFileHead $i 2] a4SS3SIISS f s t fo h w depth m
-					if {$s != 1} { set msg [mc "%s not a valid PSD file" $i] }
+				.psd     { set fields [binary scan [readFileBytes $i 26] a4SS3SIISS f s t fo h w depth m]
+					if {$fields != 8 || $s != 1} { set msg [mc "%s not a valid PSD file" $i] }
 					set colormodes [dict create 0 Bitmap 1 Grayscale 2 Indexed 3 RGB 4 CMYK 7 Multichannel 8 Duotone 9 Lab]
 				} 
 				.ora     -
