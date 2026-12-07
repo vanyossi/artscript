@@ -137,7 +137,7 @@ proc artscriptSettings {} {
 	
 	#--==== Artscript Default Settings
 	set mis_settings [dict create \
-		ext ".ai .bmp .dng .exr .gif .jpeg .jpg .kra .miff .ora .png .psd .svg .tga .tif .xcf .xpm .webp" \
+		ext ".ai .bmp .dng .exr .gif .jpeg .jpg .kra .miff .ora .png .psd .svg .tga .tif .xcf .xcf.gz .xcfgz .xcf.bz2 .xcfbz2 .xcf.xz .xcfxz .xpm .webp" \
 		autor "Autor" \
 		columns_only_show [list id ext name size output osize] \
 	]
@@ -210,7 +210,7 @@ proc artscriptSettings {} {
 			magick [list $supported_files_string  {.png .jpg .jpeg .gif .bmp .miff .tif .webp} ] \
 			krita [list {KRA, ORA}       {.ora .kra}  ] \
 			inkscape [list {SVG, AI}        {.svg .ai}   ] \
-			gimp [list {XCF, PSD}           {.xcf .psd}  ] \
+			gimp [list {XCF, PSD}           {.xcf .xcf.gz .xcfgz .xcf.bz2 .xcfbz2 .xcf.xz .xcfxz .psd}  ] \
 			png [list {PNG}                 {.png}       ] \
 			jpg [list {JPG, JPEG}           {.jpg .jpeg} ] \
 			gif [list {GIF}                 {.gif} ] \
@@ -303,6 +303,10 @@ proc getOutputName { iname out_extension { prefix {} } { suffix {} } { sizesufix
 	}
 
 	set name [file rootname [file tail $iname]]
+	# file.xcf.gz => file
+	if {[getXcfCompression $iname] ne {}} {
+		regsub -nocase {\.xcf$} $name {} name
+	}
 	# Name in brackets to protect white space
 	set lname [concat $prefix [list $name] $suffix $sizesufix ]
 	append outname [join $lname "_"] "." [lindex $out_extension 0]
@@ -364,11 +368,29 @@ proc readFileHead { file_name {n 10} } {
 }
 
 # Read the first n bytes of a binary file and return the data
-proc readFileBytes { file_name n } {
-	set data [open [file normalize $file_name] {RDONLY BINARY}]
+# compression (gz bz2 xz) decompresses the file before reading
+proc readFileBytes { file_name n {compression {}} } {
+	set file_path [file normalize $file_name]
+	if {$compression ne {}} {
+		set decompress [dict get {gz gzip bz2 bzip2 xz xz} $compression]
+		set data [open |[list $decompress -dc $file_path] r]
+		fconfigure $data -translation binary
+	} else {
+		set data [open $file_path {RDONLY BINARY}]
+	}
 	set data_read [read $data $n]
-	close $data
+	# Closing before the decompressor ends makes it fail with broken pipe
+	catch {close $data}
 	return $data_read
+}
+
+# Returns compression type (gz bz2 xz) if file is a compressed XCF
+# (file.xcf.gz, file.xcfgz, ...) or empty string if not.
+proc getXcfCompression { file_name } {
+	if {[regexp -nocase {\.xcf\.?(gz|bz2|xz)$} $file_name -> compression]} {
+		return [string tolower $compression]
+	}
+	return {}
 }
 
 # Get SVG and AI Width and Height.
@@ -455,12 +477,17 @@ proc listValidate { files {step 0} } {
 			set msg directory
 		} else {
 			set filext [string tolower [file extension $i] ]
+			# Compressed XCF are read as XCF, gimp opens them directly
+			set xcf_compression [getXcfCompression $i]
+			if {$xcf_compression ne {}} {
+				set filext .xcf
+			}
 			if {[lsearch $::ext $filext] == -1} {
 				set filext {}
 			}
 			# Get initial data to validate filetype
 			switch -- $filext {
-				.xcf     { set fields [binary scan [readFileBytes $i 26] A14III f w h m]
+				.xcf     { if {[catch {set fields [binary scan [readFileBytes $i 26 $xcf_compression] A14III f w h m]}]} { set fields 0 }
 					if {$fields != 4 || ![string match "gimp xcf*" $f]} { set msg [mc "%s not a valid XCF file" $i] }
 					set colormodes [list 0 sRGB 1 Grayscale 2 Indexed]
 				 }
@@ -486,6 +513,8 @@ proc listValidate { files {step 0} } {
 				.xcf     -
 				.psd     {
 					set handler [expr {$::hasgimp ? "g" : "k"}]
+					# Only gimp opens compressed XCF
+					if {$xcf_compression ne {} && !$::hasgimp} { set handler {} }
 					set size [format {%dx%d} $w $h]
 					set mode [dict get $colormodes $m]
 				} 
